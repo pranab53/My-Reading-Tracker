@@ -3933,12 +3933,15 @@
     }
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'reading-tracker-app';
-    let firebaseConfig = null;
-    try {
-      firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-    } catch (e) {
-      firebaseConfig = null;
-    }
+    const firebaseConfig = {
+     apiKey: "AIzaSyAJzEiYKIbaRFhb7u9A_se1csra-MhKdZ0",
+     authDomain: "my-reading-tracker-98e90.firebaseapp.com",
+     projectId: "my-reading-tracker-98e90",
+     storageBucket: "my-reading-tracker-98e90.firebasestorage.app",
+     messagingSenderId: "132081846357",
+     appId: "1:132081846357:web:b00ca55908b51792caacdc",
+     measurementId: "G-B0LHT94VL3"
+    };
 
     if (!firebaseConfig) {
       setSyncUI('offline', 'Offline (Local)', '');
