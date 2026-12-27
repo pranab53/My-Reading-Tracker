@@ -3582,12 +3582,12 @@
 
       els.headerAddBtn.addEventListener('click', function () { openBookModal(null, activeTab); });
       els.addBookBtn.addEventListener('click', function () { openBookModal(null, activeTab); });
-      els.editWritersBtn.addEventListener('click', openWritersModal);
-      els.closeWritersModalBtn.addEventListener('click', closeWritersModal);
-      els.doneWritersModalBtn.addEventListener('click', closeWritersModal);
-      els.writersModal.addEventListener('click', function (e) { if (e.target === els.writersModal) closeWritersModal(); });
+      if (els.editWritersBtn) els.editWritersBtn.addEventListener('click', openWritersModal);
+      if (els.closeWritersModalBtn) els.closeWritersModalBtn.addEventListener('click', closeWritersModal);
+      if (els.doneWritersModalBtn) els.doneWritersModalBtn.addEventListener('click', closeWritersModal);
+      if (els.writersModal) els.writersModal.addEventListener('click', function (e) { if (e.target === els.writersModal) closeWritersModal(); });
 
-      els.writersRenameList.addEventListener('click', function (e) {
+      if (els.writersRenameList) els.writersRenameList.addEventListener('click', function (e) {
         var btn = e.target.closest('button[data-rename-idx]');
         if (!btn) return;
         var idx = btn.getAttribute('data-rename-idx');
