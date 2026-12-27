@@ -1448,6 +1448,50 @@
       white-space: nowrap;
       max-width: 150px;
     }
+        /* Read-Only View Mode */
+    body.view-only .header-add-btn,
+    body.view-only #addBookBtn,
+    body.view-only #editWritersBtn,
+    body.view-only #importBtn,
+    body.view-only #exportBtn,
+    body.view-only .card-actions,
+    body.view-only .quick-grid,
+    body.view-only .set-page-row,
+    body.view-only .card-footer-actions,
+    body.view-only .add-story-inline-btn,
+    body.view-only .story-actions,
+    body.view-only .story-controls,
+    body.view-only .nested-ch-row button {
+      display: none !important;
+    }
+
+    .viewer-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      border-radius: var(--radius-md);
+      background: var(--purple-soft);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      color: #e9d5ff;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .share-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 7px 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-size: 0.76rem;
+    }
   </style>
 </head>
 <body>
@@ -1468,7 +1512,7 @@
       </div>
 
       <div class="header-actions">
-        <button type="button" class="icon-btn" id="editWritersBtn" title="Rename writers/translators">Writers</button>
+        <!-- <button type="button" class="icon-btn" id="editWritersBtn" title="Rename writers/translators">Writers</button> -->
         <button type="button" class="icon-btn" id="exportBtn" title="Export JSON backup">Backup</button>
         <button type="button" class="icon-btn" id="importBtn" title="Import JSON backup">Restore</button>
         <button type="button" class="header-add-btn" id="headerAddBtn">+ Add</button>
@@ -1491,6 +1535,21 @@
       </button>
       <button type="button" class="auth-btn hidden" id="googleSignOutBtn">Sign Out</button>
     </div>
+        <!-- Read-Only Banner (Shown when viewing someone else's link) -->
+    <div class="viewer-banner hidden" id="viewerBanner">
+      <span id="viewerBannerText">Viewing shared shelf (Read-Only)</span>
+      <a href="./index.html" class="auth-btn" style="text-decoration:none;">My Library</a>
+    </div>
+
+    <!-- Public Share Bar (Shown only to signed-in owner) -->
+    <div class="share-bar hidden" id="shareBar">
+      <label style="display:flex; align-items:center; gap:7px; cursor:pointer; color:var(--text-secondary);">
+        <input type="checkbox" id="publicProfileToggle" style="width:auto; accent-color:var(--accent);">
+        <span>Public shelf</span>
+      </label>
+      <button type="button" class="auth-btn google hidden" id="copyShareLinkBtn">Copy Share Link</button>
+    </div>
+
 
     <!-- Stats Bar -->
     <section class="stats-bar" aria-label="Reading stats">
@@ -4015,6 +4074,7 @@
     import {
       getFirestore,
       doc,
+      getDoc,
       setDoc,
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -4024,6 +4084,16 @@
     const authUserEmailEl = document.getElementById('authUserEmail');
     const googleSignInBtn = document.getElementById('googleSignInBtn');
     const googleSignOutBtn = document.getElementById('googleSignOutBtn');
+    const viewerBanner = document.getElementById('viewerBanner');
+    const viewerBannerText = document.getElementById('viewerBannerText');
+    const shareBar = document.getElementById('shareBar');
+    const publicProfileToggle = document.getElementById('publicProfileToggle');
+    const copyShareLinkBtn = document.getElementById('copyShareLinkBtn');
+
+    const viewingUid = new URLSearchParams(window.location.search).get('user');
+    const isViewOnly = Boolean(viewingUid);
+    let isPublic = false;
+
 
     function setSyncUI(mode, text, email) {
       if (!syncStatusEl || !syncStatusTextEl) return;
@@ -4071,18 +4141,21 @@
           return;
         }
         try {
+          if (isViewOnly) return;
           setSyncUI('syncing', 'Syncing...', currentUser.email || '');
           await setDoc(getUserDocRef(currentUser.uid), {
             books: nextState.books || [],
             streak: nextState.streak || 0,
             lastTargetMetDate: nextState.lastTargetMetDate || null,
             lastActiveDate: nextState.lastActiveDate || null,
+            isPublic: Boolean(isPublic),
             updatedAt: new Date().toISOString()
           });
           setSyncUI('synced', 'Synced', currentUser.email || '');
         } catch (err) {
           setSyncUI('offline', 'Sync error (Saved locally)', currentUser.email || '');
         }
+
       }
 
       window.__cloudSyncSave = saveToCloud;
@@ -4109,7 +4182,7 @@
         );
       }
 
-      onAuthStateChanged(auth, (user) => {
+      /* onAuthStateChanged(auth, (user) => {
         currentUser = user;
         if (user) {
           const isRealGoogleUser = !user.isAnonymous;
@@ -4135,7 +4208,105 @@
         } catch (err) {
           setSyncUI('offline', 'Offline (Local)', '');
         }
-      })();
+      })(); */
+      function updateShareUI() {
+        if (!shareBar) return;
+        if (isViewOnly || !currentUser || currentUser.isAnonymous) {
+          shareBar.classList.add('hidden');
+          return;
+        }
+        shareBar.classList.remove('hidden');
+        if (publicProfileToggle) publicProfileToggle.checked = isPublic;
+        if (copyShareLinkBtn) copyShareLinkBtn.classList.toggle('hidden', !isPublic);
+      }
+
+      if (publicProfileToggle) {
+        publicProfileToggle.addEventListener('change', () => {
+          isPublic = publicProfileToggle.checked;
+          updateShareUI();
+          if (window.__readingTrackerBridge) {
+            saveToCloud(window.__readingTrackerBridge.getState());
+          }
+        });
+      }
+
+      if (copyShareLinkBtn) {
+        copyShareLinkBtn.addEventListener('click', async () => {
+          if (!currentUser) return;
+          const baseUrl = window.location.origin + window.location.pathname;
+          const shareUrl = `${baseUrl}?user=${currentUser.uid}`;
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            copyShareLinkBtn.textContent = 'Copied!';
+            setTimeout(() => { copyShareLinkBtn.textContent = 'Copy Share Link'; }, 1800);
+          } catch (e) {
+            prompt('Copy this share link:', shareUrl);
+          }
+        });
+      }
+
+      if (isViewOnly) {
+        document.body.classList.add('view-only');
+        if (viewerBanner) viewerBanner.classList.remove('hidden');
+        if (googleSignInBtn) googleSignInBtn.classList.add('hidden');
+        if (googleSignOutBtn) googleSignOutBtn.classList.add('hidden');
+        setSyncUI('syncing', 'Loading shared shelf...', '');
+
+        (async () => {
+          try {
+            const snap = await getDoc(getUserDocRef(viewingUid));
+            if (snap.exists() && snap.data().isPublic) {
+              if (window.__readingTrackerBridge) {
+                isApplyingRemote = true;
+                window.__readingTrackerBridge.applyCloudState(snap.data());
+                isApplyingRemote = false;
+              }
+              setSyncUI('synced', 'Read-Only View', '');
+            } else {
+              if (viewerBannerText) viewerBannerText.textContent = 'This shelf is private or not found.';
+              setSyncUI('offline', 'Private shelf', '');
+            }
+          } catch (err) {
+            if (viewerBannerText) viewerBannerText.textContent = 'Could not load shelf (private or restricted).';
+            setSyncUI('offline', 'Access denied', '');
+          }
+        })();
+      } else {
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            const isRealGoogleUser = !user.isAnonymous;
+            if (googleSignInBtn) googleSignInBtn.classList.toggle('hidden', isRealGoogleUser);
+            if (googleSignOutBtn) googleSignOutBtn.classList.toggle('hidden', !isRealGoogleUser);
+            setSyncUI('syncing', 'Connecting...', user.email || '');
+            startSnapshotListener(user);
+          } else {
+            if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+            if (googleSignInBtn) googleSignInBtn.classList.remove('hidden');
+            if (googleSignOutBtn) googleSignOutBtn.classList.add('hidden');
+            setSyncUI('offline', 'Offline (Local)', '');
+          }
+          updateShareUI();
+        });
+
+        // Also update isPublic inside your existing startSnapshotListener:
+        // Inside snap.exists() add these 2 lines right before applyCloudState:
+        //   isPublic = Boolean(data.isPublic);
+        //   updateShareUI();
+
+        (async () => {
+          try {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+          } catch (err) {
+            setSyncUI('offline', 'Offline (Local)', '');
+          }
+        })();
+      }
+
 
       if (googleSignInBtn) {
         googleSignInBtn.addEventListener('click', async () => {
